@@ -1,6 +1,10 @@
 #!/bin/bash
 set -eu
 args=("$@")
+if [ "${args[-1]}" = invalid_output ]; then
+  echo 'Unknown PCM invalid_output' >&2
+  exit 1
+fi
 file="/test/captures/$(date +%s%N)-$$.pcm"
 printf '%s\n' "$file" >> /test/captures/files.log
 for ((i=0; i<${#args[@]}; i++)); do

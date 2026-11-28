@@ -3,6 +3,27 @@ import { promisify } from 'node:util';
 
 const exec = promisify(execFile);
 
+export async function discoverOutputs() {
+  try {
+    const { stdout } = await exec('aplay', ['-l'], {
+      env: { ...process.env, LC_ALL: 'C' }, timeout: 1500, maxBuffer: 65536,
+    });
+    const outputs = new Map();
+    for (const line of stdout.split('\n')) {
+      const match = /^card \d+: ([a-zA-Z0-9_-]+) \[(.+?)\], device (\d+): .*? \[(.+?)\]\s*$/.exec(line);
+      if (!match) continue;
+      const [, card, cardName, number, deviceName] = match;
+      // Use the card ID instead of its index and let ALSA convert the playback format.
+      const device = `plughw:CARD=${card},DEV=${number}`;
+      outputs.set(device, { device, name: cardName === deviceName ? cardName : `${cardName} · ${deviceName}` });
+    }
+    return { outputs: [...outputs.values()], error: null };
+  } catch (error) {
+    if (/no soundcards found/i.test(error.stderr ?? '')) return { outputs: [], error: null };
+    return { outputs: [], error: 'Impossible de lister les sorties ALSA.' };
+  }
+}
+
 function controlDevice(output) {
   if (output === 'default' || output === 'sysdefault') return 'default';
   const card = /(?:^|[:,])CARD=([a-zA-Z0-9_-]+)(?:,|$)/.exec(output)?.[1]

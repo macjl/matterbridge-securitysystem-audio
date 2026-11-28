@@ -1,10 +1,17 @@
 # Changelog
 
+## 0.3.0-beta.1
+
+- Publish under the new npm package name `matterbridge-macjl-securitysystem-audio`.
+- Preview an ALSA output, verify it before saving, and protect active playback while changing output.
+- Honor alarm playback deadlines and resume only the remaining portion of a profile after a restart.
+
 ## 0.3.0-alpha.3
 
 - Read and adjust the ALSA Master volume from Audio output.
 - Accept a Matter command to set Master volume before playback.
 - Offer English and French configuration interfaces based on browser language.
+- List detected ALSA playback outputs and keep manual output entry.
 
 ## 0.3.0-alpha.2
 

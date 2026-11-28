@@ -9,9 +9,14 @@ async function page(t, state, anonymous = false, languages = ['fr-FR']) {
   t.after(() => dom.window.close()); const w = dom.window, requests = [];
   Object.defineProperty(w.navigator, 'languages', { value: languages });
   w.setInterval = () => {}; w.confirm = () => true;
+  let device = state.device;
   w.fetch = async (url, options) => {
-    requests.push({ url, body: JSON.parse(options.body) });
-    return { status: anonymous ? 401 : 200, ok: !anonymous, json: async () => w.JSON.parse(JSON.stringify(anonymous ? { error: 'Unauthorized' } : state)) };
+    const body = JSON.parse(options.body);
+    requests.push({ url, body });
+    if (url.endsWith('/settings')) device = body.device;
+    const { outputDiscovery, ...rest } = state;
+    const data = { ...rest, device, ...(body.scanOutputs && outputDiscovery ? { outputDiscovery } : {}) };
+    return { status: anonymous ? 401 : 200, ok: !anonymous, json: async () => w.JSON.parse(JSON.stringify(anonymous ? { error: 'Unauthorized' } : data)) };
   };
   w.eval(await readFile(new URL('locale.js', root), 'utf8'));
   w.eval(await readFile(new URL('ui.js', root), 'utf8')); w.eval(await readFile(new URL('app.js', root), 'utf8')); await tick();
@@ -47,6 +52,33 @@ test('the sound settings show and adjust the Master mixer independently of the p
   mute.click();
   await tick();
   assert.deepEqual(requests.at(-1), { url: './api/output-mute', body: { muted: false } });
+});
+
+test('ALSA output can be selected from discovery or entered manually', async (t) => {
+  const device = 'plughw:CARD=USB,DEV=1';
+  const config = { ...state, outputDiscovery: { outputs: [{ device, name: 'USB Audio · Analog' }], error: null } };
+  const { w, d, requests } = await page(t, config);
+  const selector = d.getElementById('alsa-output');
+  const manual = d.getElementById('manual-output');
+  const form = d.getElementById('settings');
+  assert.equal(requests[0].body.scanOutputs, true);
+  assert.equal(selector.value, 'default');
+  assert.equal(manual.hidden, true);
+  assert.match(selector.options[1].textContent, /USB Audio · Analog/);
+  selector.value = device;
+  selector.dispatchEvent(new w.Event('change'));
+  form.requestSubmit(); await tick();
+  assert.deepEqual(requests.at(-1), { url: './api/settings', body: { device } });
+  config.outputDiscovery.outputs = [];
+  d.getElementById('scan-outputs').click(); await tick();
+  assert.deepEqual(requests.at(-1), { url: './api/status', body: { scanOutputs: true } });
+  assert.equal(manual.hidden, false);
+  assert.equal(form.elements.device.value, device);
+  form.elements.device.value = 'sysdefault:CARD=USB';
+  d.getElementById('scan-outputs').click(); await tick();
+  assert.equal(form.elements.device.value, 'sysdefault:CARD=USB');
+  form.requestSubmit(); await tick();
+  assert.equal(requests.at(-1).body.device, 'sysdefault:CARD=USB');
 });
 
 test('English displays the built-in sound name and the localized output error', async (t) => {

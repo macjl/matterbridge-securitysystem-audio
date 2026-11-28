@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Environment, ControllerBehavior, ServerNode, Logger, LogLevel } from 'matterbridge/matter';
 import { BridgedDeviceBasicInformationClient, MediaPlaybackClient, LevelControlClient, OnOffClient, DescriptorClient } from 'matterbridge/matter/behaviors';
 
-const url = 'http://127.0.0.1:46104/plugins/matterbridge-securitysystem-audio/';
+const url = 'http://127.0.0.1:46104/plugins/matterbridge-macjl-securitysystem-audio/';
 Logger.level = LogLevel.ERROR;
 async function api(action, fields = {}) {
   const send = () => fetch(url + 'api/' + action, {
@@ -47,6 +47,26 @@ if (process.env.VERIFY_RESTART) {
   console.log('Redémarrage : réglages persistés, lecteur arrêté sans reprise sonore.');
   process.exit(0);
 }
+assert.equal(Object.hasOwn(initial, 'outputDiscovery'), false);
+const discovered = (await ok('status', { scanOutputs: true })).outputDiscovery;
+assert.deepEqual(discovered, { outputs: [
+  { device: 'plughw:CARD=Intel,DEV=0', name: 'HDA Intel · Generic Analog' },
+  { device: 'plughw:CARD=USB_Audio,DEV=1', name: 'USB Audio · Digital' },
+  { device: 'plughw:CARD=USB_Audio,DEV=3', name: 'USB Audio' },
+], error: null });
+writeFileSync('/test/no-alsa-card', '');
+assert.deepEqual((await ok('status', { scanOutputs: true })).outputDiscovery, { outputs: [], error: null });
+unlinkSync('/test/no-alsa-card');
+assert.match((await api('settings', { device: 'invalid_output' })).error, /Unknown PCM/);
+assert.equal((await ok('status')).device, initial.device);
+const preview = await ok('test-output', { device: discovered.outputs[1].device });
+assert.equal(preview.state, 'stopped');
+assert.equal(preview.device, initial.device);
+const savedOutput = await ok('settings', { device: discovered.outputs[1].device });
+assert.equal(savedOutput.device, discovered.outputs[1].device);
+assert.equal(savedOutput.state, 'stopped');
+await ok('settings', { device: initial.device });
+for (const file of readdirSync('/test/captures').filter((name) => name.endsWith('.pcm'))) unlinkSync('/test/captures/' + file);
 const baseProfile = { ...initial.profiles.find(({ id }) => id === initial.selectedId), sound: 'tone', loop: true, seconds: 0, volume: 100 };
 const saveSound = (settings = {}) => ok('profile', { profile: { ...baseProfile, ...settings } });
 await saveSound();
@@ -81,6 +101,8 @@ try {
   const state = (value) => until(() => player.stateOf(MediaPlaybackClient).currentState === value, 'Matter playback state ' + value);
   assert.equal((await media.play()).status, 0);
   await state(0);
+  assert.match((await api('settings', { device: discovered.outputs[1].device })).error, /Arrête/);
+  assert.equal((await ok('status')).state, 'playing');
   await until(() => files().length && size(latest()) > 60000, 'PCM emitted');
   const fullFile = latest();
   await delay(900);

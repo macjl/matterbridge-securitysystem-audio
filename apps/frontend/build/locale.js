@@ -1,5 +1,7 @@
 window.PluginMessages = {
   french: {
+    "Test sound played.": "Son de test joué.",
+    "Test output": "Tester la sortie",
     "Sign-in to Matterbridge is required.": "Connexion à Matterbridge requise.",
     "The plugin is unavailable.": "Le plugin est indisponible.",
     "Playing": "Lecture en cours",
@@ -57,6 +59,11 @@ window.PluginMessages = {
     "Cancel": "Annuler",
     "Renaming preserves linked actions. Changes take effect the next time the profile starts.": "Renommer conserve les actions associées. Les modifications s’appliquent au prochain lancement.",
     "ALSA output": "Sortie ALSA",
+    "System default": "Sortie par défaut du système",
+    "Enter an output manually": "Saisir une sortie manuellement",
+    "Refresh audio outputs": "Actualiser les sorties audio",
+    "ALSA output identifier": "Identifiant de la sortie ALSA",
+    "No ALSA hardware output detected.": "Aucune sortie matérielle ALSA détectée.",
     "In Docker, pass /dev/snd into the container. Use “default” for the VM’s default sound output.": "Dans Docker, transmettre /dev/snd au conteneur. « default » utilise la sortie audio par défaut de la VM.",
     "Save output": "Enregistrer la sortie",
     "Master volume (%)": "Volume Master (%)",
@@ -70,6 +77,8 @@ window.PluginMessages = {
     "Entry delay": "Préalarme"
   },
   serverEnglish: {
+    "Fenêtre de lecture invalide.": "Invalid playback window.",
+    "Arrête la lecture avant de tester ou de modifier la sortie audio.": "Stop playback before testing or changing the audio output.",
     "Accessoire": "Accessory",
     "Commande": "Command",
     "Alarme": "Alarm",
@@ -110,6 +119,7 @@ window.PluginMessages = {
     "Arrête la lecture avant de supprimer le profil sélectionné.": "Stop playback before deleting the selected profile.",
     "Réglages audio invalides.": "Invalid audio settings.",
     "La sortie sélectionnée n’expose pas de mixeur Master.": "The selected output has no Master mixer.",
+    "Impossible de lister les sorties ALSA.": "Could not list ALSA outputs.",
     "Le mixeur Master ne retourne aucun volume de lecture.": "The Master mixer reports no playback volume.",
     "Choisis un volume de sortie entre 0 et 100 %.": "Select an output volume between 0 and 100%.",
     "Impossible de régler le mixeur Master de la sortie audio.": "Could not set the audio output’s Master mixer.",

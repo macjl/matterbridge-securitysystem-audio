@@ -1,11 +1,13 @@
 const { t, serverText, profileName, language } = window.PluginUI;
 const $ = (id) => document.getElementById(id);
 const form = $('settings');
+const audioDevice = $('alsa-output'), manualDevice = form.elements.device;
 const profileForm = $('profile-form');
 const outputForm = $('output-volume');
 const outputField = outputForm.elements.namedItem('volume');
 let busy = false, opened = false, editing, current;
 let editingOutput = false;
+let outputDiscovery = { outputs: [], error: null };
 
 async function api(action, fields = {}) {
   const response = await fetch(`./api/${action}`, {
@@ -26,7 +28,7 @@ function button(label, callback, disabled = false) {
   return node;
 }
 
-function render(result, settings = false) {
+function render(result, settings = false, resetDevice = false) {
   current = result;
   $('controls').hidden = false;
   const selected = result.profiles.find((p) => p.id === result.selectedId);
@@ -42,7 +44,9 @@ function render(result, settings = false) {
   }
   $('audio-error').textContent = serverText(result.error) || '';
   $('mute').textContent = mixer?.muted ? t("Unmute") : t("Mute");
-  if (settings) form.elements.device.value = result.device;
+  if (resetDevice) manualDevice.value = result.device;
+  if (result.outputDiscovery) outputDiscovery = result.outputDiscovery;
+  if (resetDevice || result.outputDiscovery) renderOutputs(resetDevice ? result.device : audioDevice.value);
   $('profiles').replaceChildren(...result.profiles.map((profile) => {
     const row = document.createElement('li');
     const sound = serverText(result.sounds.find((s) => s.id === profile.sound)?.name) ?? profile.sound;
@@ -65,6 +69,23 @@ function render(result, settings = false) {
   window.PluginUI?.empty('events', t("No commands since the player started."));
 }
 
+function updateManualDevice() {
+  const manual = audioDevice.value === '';
+  $('manual-output').hidden = !manual;
+  manualDevice.disabled = !manual;
+}
+
+function renderOutputs(preferredDevice) {
+  const { outputs, error } = outputDiscovery;
+  audioDevice.replaceChildren(new Option(t("System default"), 'default'),
+    ...outputs.map(({ device, name }) => new Option(`${name} · ${device}`, device)),
+    new Option(t("Enter an output manually"), ''));
+  audioDevice.value = preferredDevice === 'default' || outputs.some(({ device }) => device === preferredDevice) ? preferredDevice : '';
+  if (preferredDevice && !audioDevice.value) manualDevice.value = preferredDevice;
+  $('output-discovery').textContent = serverText(error) || (outputs.length ? '' : t("No ALSA hardware output detected."));
+  updateManualDevice();
+}
+
 function editProfile(profile, reveal = true) {
   $('profile-editor').open = reveal;
   if (reveal) window.PluginUI?.show('profiles');
@@ -85,17 +106,25 @@ async function request(action, fields, settings = false) {
   try {
     const result = await api(action, fields);
     if (action === 'profile' || (action === 'remove-profile' && fields.id === editing)) editProfile(undefined, false);
-    render(result, settings);
+    render(result, settings, !opened || action === 'settings');
     opened = true;
     $('message').textContent = {
-      profile: t("Profile saved."), settings: t("Output saved."), 'output-volume': t("Master volume applied."),
+      profile: t("Profile saved."), settings: t("Output saved."), 'test-output': t("Test sound played."), 'output-volume': t("Master volume applied."),
     }[action] ?? '';
   } catch (error) { $('message').textContent = error.message; }
   finally { busy = false; $('controls').inert = false; window.PluginUI?.busy(false); }
 }
 
-$('refresh').addEventListener('click', () => request('status', {}, true));
-form.addEventListener('submit', (event) => { event.preventDefault(); request('settings', { device: form.elements.device.value.trim() }, true); });
+$('refresh').addEventListener('click', () => request('status', { scanOutputs: true }, true));
+$('scan-outputs').addEventListener('click', () => request('status', { scanOutputs: true }));
+audioDevice.addEventListener('change', updateManualDevice);
+$('test-output').addEventListener('click', () => {
+  if (form.reportValidity()) request('test-output', { device: audioDevice.value || manualDevice.value.trim() });
+});
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  request('settings', { device: audioDevice.value || manualDevice.value.trim() }, true);
+});
 outputField.addEventListener('input', () => { editingOutput = true; });
 outputForm.addEventListener('submit', (event) => {
   event.preventDefault();
@@ -119,4 +148,4 @@ setInterval(async () => {
   try { render(await api('status')); } catch (error) { $('message').textContent = error.message; }
   finally { busy = false; }
 }, 1500);
-void request('status', {}, true);
+void request('status', { scanOutputs: true }, true);

@@ -5,8 +5,8 @@ import { ContentLauncherServer, FixedLabelServer, MediaPlaybackServer, KeypadInp
 import { ContentLauncher, FixedLabel, MediaPlayback, KeypadInput, OnOff, LevelControl } from 'matterbridge/matter/clusters';
 import { StatusResponse } from 'matterbridge/matter/types';
 import { Player, defaults, sounds, validateSettings } from './player.js';
-import { outputVolume, setOutputMute, setOutputVolume } from './mixer.js';
-import { catalogueFormat, cataloguePage, createRecord, nameKey, profileSettings, readRecord, saveProfile } from './profiles.js';
+import { discoverOutputs, outputVolume, setOutputMute, setOutputVolume } from './mixer.js';
+import { catalogueFormat, cataloguePage, createRecord, nameKey, playbackDeadline, profileSettings, readRecord, saveProfile } from './profiles.js';
 
 const bindings = new WeakMap();
 const states = { playing: MediaPlayback.PlaybackState.Playing, paused: MediaPlayback.PlaybackState.Paused, stopped: MediaPlayback.PlaybackState.NotPlaying };
@@ -65,7 +65,15 @@ class ProfileContentLauncherServer extends ContentLauncherServer.with('ContentSe
       return { status: ContentLauncher.Status.Success, data: JSON.stringify(mixer) };
     }
     if (!this.endpoint.stateOf(OnOffServer).onOff) throw new StatusResponse.FailureError('Le lecteur est éteint.');
-    const profile = await plugin.selectProfile(parameters[0].value, request.autoPlay, this.context);
+    let window;
+    if (request.data?.startsWith('audio-window.v1:')) {
+      const match = /^audio-window\.v1:(\d{1,16}):(\d{1,16}):([01])$/.exec(request.data);
+      if (request.autoPlay !== true || !match || !Number.isSafeInteger(Number(match[1])) || !Number.isSafeInteger(Number(match[2]))) {
+        throw new StatusResponse.InvalidCommandError('Fenêtre de lecture invalide.');
+      }
+      window = { startedAt: Number(match[1]), deadline: Number(match[2]), recovery: match[3] === '1' };
+    }
+    const profile = await plugin.selectProfile(parameters[0].value, request.autoPlay, this.context, window);
     return { status: ContentLauncher.Status.Success, data: JSON.stringify({ id: profile.id, name: profile.name }) };
   }
 }
@@ -153,6 +161,7 @@ class AudioPoc extends MatterbridgeDynamicPlatform {
   catalogueLabels() {
     return [
       { label: 'audioProfiles', value: 'v1' },
+      { label: 'audioWindow', value: 'v1' },
       { label: 'profileRevision', value: String(this.configRecord.revision) },
       { label: 'audioMaster', value: 'v1' },
     ];
@@ -169,14 +178,17 @@ class AudioPoc extends MatterbridgeDynamicPlatform {
     this.configRecord = record;
   }
 
-  selectProfile(reference, play = true, context) {
+  selectProfile(reference, play = true, context, window) {
     return this.enqueue(async () => {
       if (typeof reference !== 'string') throw new StatusResponse.InvalidCommandError('Profil invalide.');
       const profile = this.configRecord.profiles.find((p) => p.id === reference || nameKey(p.name) === nameKey(reference));
       if (!profile) throw new StatusResponse.FailureError('Profil audio introuvable.');
+      const endAt = window ? playbackDeadline(profile, window) : null;
+      if (endAt !== null && endAt <= Date.now()) return profile;
+      if (window?.recovery && this.configRecord.selectedId === profile.id && this.player.state === 'playing') return profile;
       this.configRecord = { ...this.configRecord, selectedId: profile.id };
       try {
-        await this.player.replace(profileSettings(profile, this.configRecord.device), play);
+        await this.player.replace(profileSettings(profile, this.configRecord.device), play, endAt);
         this.record(play ? 'ContentLauncher.PlayProfile' : 'ContentLauncher.SelectProfile', context, profile.name);
       } finally {
         await this.persist();
@@ -241,7 +253,7 @@ class AudioPoc extends MatterbridgeDynamicPlatform {
   }
 
   async onFetch(method, path, _query, body) {
-    if (method !== 'POST' || !['status', 'settings', 'output-volume', 'output-mute', 'profile', 'remove-profile', 'select-profile', 'play-profile', 'play', 'pause', 'stop'].includes(path)) return undefined;
+    if (method !== 'POST' || !['status', 'settings', 'test-output', 'output-volume', 'output-mute', 'profile', 'remove-profile', 'select-profile', 'play-profile', 'play', 'pause', 'stop'].includes(path)) return undefined;
     if (!this.online || this.closing) return { error: 'Le lecteur démarre ou est arrêté.' };
     try {
       if (path === 'profile' || path === 'remove-profile') {
@@ -268,13 +280,30 @@ class AudioPoc extends MatterbridgeDynamicPlatform {
         if (typeof body.muted !== 'boolean') return { error: 'Réglages audio invalides.' };
         await this.changeMasterMute(body.muted);
         this.publishMaster();
-      } else if (path === 'settings') {
+      } else if (path === 'settings' || path === 'test-output') {
         await this.enqueue(async () => {
-          const settings = { ...this.player.settings, device: body.device ?? body.settings?.device };
+          const device = body.device ?? body.settings?.device;
+          const settings = { ...this.player.settings, device };
           if (!validateSettings(settings)) throw new Error('Réglages audio invalides.');
-          await this.player.configure(settings);
-          this.configRecord.device = settings.device;
-          await this.persist();
+          if (path === 'settings' && this.configRecord.device === device) return;
+          if (this.player.state !== 'stopped') throw new Error('Arrête la lecture avant de tester ou de modifier la sortie audio.');
+          const preview = new Player({ ...settings, sound: 'beep', loop: false, seconds: 1, volume: 15, muted: path !== 'test-output' });
+          try {
+            await preview.play();
+            if (preview.child) {
+              const closePreview = setTimeout(() => void preview.stop(), 1500);
+              try { await preview.child.closed; }
+              finally { clearTimeout(closePreview); }
+            }
+            if (preview.error) throw new Error(preview.error);
+          } finally {
+            await preview.close();
+          }
+          if (path === 'settings') {
+            await this.player.configure(settings);
+            this.configRecord.device = settings.device;
+            await this.persist();
+          }
         });
         this.publishMaster();
       } else if (['select-profile', 'play-profile'].includes(path)) {
@@ -288,7 +317,9 @@ class AudioPoc extends MatterbridgeDynamicPlatform {
       }
       await this.settingsQueue;
       await this.publication;
-      return await this.status();
+      const result = await this.status();
+      if (path === 'status' && body?.scanOutputs === true) result.outputDiscovery = await discoverOutputs();
+      return result;
     } catch (error) { return { error: error.message }; }
   }
 

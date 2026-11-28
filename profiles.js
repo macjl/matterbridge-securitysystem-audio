@@ -62,3 +62,12 @@ export function cataloguePage(record, offset = 0) {
   page.next = index < record.profiles.length ? index : null;
   return page;
 }
+
+// A recovery command uses the original alarm time so completed one-shot sounds
+// stay silent. The deadline also caps a looping profile without a duration.
+export function playbackDeadline(profile, { startedAt, deadline, recovery }) {
+  let limit = deadline || Infinity;
+  if (profile.seconds > 0) limit = Math.min(limit, startedAt + profile.seconds * 1000);
+  if (recovery && !profile.loop) limit = Math.min(limit, startedAt + (profile.sound === 'beep' ? 100 : 1000));
+  return Number.isFinite(limit) ? limit : null;
+}

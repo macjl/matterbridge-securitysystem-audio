@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRecord, saveProfile, readRecord, cataloguePage } from '../profiles.js';
+import { createRecord, saveProfile, readRecord, cataloguePage, playbackDeadline } from '../profiles.js';
 test('rename preserves the profile identity used by Matter actions', () => {
   const initial = createRecord();
   const next = saveProfile(initial, { ...initial.profiles[0], name: 'Sirène principale' });
@@ -20,4 +20,13 @@ test('profile catalogue is paginated within Matter response bounds without chang
   let offset = 0; const ids = [];
   do { const page = cataloguePage(record, offset); assert.ok(Buffer.byteLength(JSON.stringify(page)) <= 800); ids.push(...page.profiles.map((p) => p.id)); offset = page.next; } while (offset !== null);
   assert.deepEqual(ids, record.profiles.map((p) => p.id)); assert.equal(record.selectedId, original);
+});
+
+test('alarm playback honors both the phase deadline and the original profile duration', () => {
+  const profile = { sound: 'beep', loop: true, seconds: 0 };
+  const window = { startedAt: 10000, deadline: 17000, recovery: true };
+  assert.equal(playbackDeadline(profile, window), 17000);
+  assert.equal(playbackDeadline({ ...profile, seconds: 2 }, window), 12000);
+  assert.equal(playbackDeadline({ ...profile, loop: false }, window), 10100);
+  assert.equal(playbackDeadline(profile, { ...window, deadline: 0 }), null);
 });

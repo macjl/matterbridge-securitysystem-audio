@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
-import { ControllerBehavior, Environment, Logger, LogLevel, ServerNode } from 'matterbridge/matter';
+import { ControllerBehavior, Endpoint, Environment, Logger, LogLevel, ServerNode } from 'matterbridge/matter';
 import { ContentLauncherClient, MediaPlaybackClient } from 'matterbridge/matter/behaviors';
+import { ContactSensorDevice, OnOffLightDevice } from 'matterbridge/matter/devices';
 import { ContentLauncher } from 'matterbridge/matter/clusters';
-import { createRecord, readRecord, cataloguePage } from '/usr/local/lib/node_modules/matterbridge-securitysystem-audio/profiles.js';
-import { defaults } from '/usr/local/lib/node_modules/matterbridge-securitysystem-audio/player.js';
+import { createRecord, readRecord, cataloguePage } from '/usr/local/lib/node_modules/matterbridge-macjl-securitysystem-audio/profiles.js';
+import { defaults } from '/usr/local/lib/node_modules/matterbridge-macjl-securitysystem-audio/player.js';
 const base = 'http://127.0.0.1:45804/plugins/';
 Logger.level = LogLevel.ERROR;
 async function api(plugin, action = 'status', fields = {}) {
@@ -18,8 +19,8 @@ async function api(plugin, action = 'status', fields = {}) {
   }
   return response.json();
 }
-async function alarm(action = 'status', fields) { const r = await api('matterbridge-securitysystem-core', action, fields); assert.ifError(r.error); return r; }
-async function audio(action = 'status', fields) { const r = await api('matterbridge-securitysystem-audio', action, fields); assert.ifError(r.error); return r; }
+async function alarm(action = 'status', fields) { const r = await api('matterbridge-macjl-securitysystem-core', action, fields); assert.ifError(r.error); return r; }
+async function audio(action = 'status', fields) { const r = await api('matterbridge-macjl-securitysystem-audio', action, fields); assert.ifError(r.error); return r; }
 async function until(fn, label, timeout = 20000) {
   const end = Date.now() + timeout;
   let error;
@@ -38,12 +39,12 @@ try {
   const migrated = readRecord({ ...defaults, volume: 60 });
   assert.equal(migrated.profiles[0].volume, 60);
   assert.equal(migrated.selectedId, 'default');
-  await until(async () => (await api('matterbridge-securitysystem-audio').catch(() => ({}))).profiles, 'startup');
+  await until(async () => (await api('matterbridge-macjl-securitysystem-audio').catch(() => ({}))).profiles, 'startup');
   const initial = await audio();
   assert.equal(initial.state, 'stopped');
   assert.deepEqual(initial.profiles.map((p) => p.name), ['Défaut', 'Pré-armement', 'Préalarme', 'Alarme']);
-  assert.match(await (await fetch(base + 'matterbridge-securitysystem-audio/')).text(), /id="tab-profiles"/);
-  assert.ok((await api('matterbridge-securitysystem-audio', 'profile', { profile: { name: 'bad' } })).error);
+  assert.match(await (await fetch(base + 'matterbridge-macjl-securitysystem-audio/')).text(), /id="tab-profiles"/);
+  assert.ok((await api('matterbridge-macjl-securitysystem-audio', 'profile', { profile: { name: 'bad' } })).error);
   Environment.default.vars.set('path.root', mkdtempSync('/tmp/named-profiles-home-'));
   const home = await ServerNode.create(ServerNode.RootEndpointWithoutGroupcast.with(ControllerBehavior), { id: 'named-profiles-test', commissioning: { enabled: false }, network: { port: 0 } });
   nodes.push(home); await home.start();
@@ -71,7 +72,7 @@ try {
   const values = { sound: 'beep', volume: 20, loop: true, seconds: 0 };
   await audio('profile', { profile: { name: 'Préalarme essai', ...values } });
   const entry = (await audio()).profiles.at(-1);
-  assert.match((await api('matterbridge-securitysystem-audio', 'profile', { profile: { name: ' PRÉALARME ESSAI ', ...values } })).error, /déjà/);
+  assert.match((await api('matterbridge-macjl-securitysystem-audio', 'profile', { profile: { name: ' PRÉALARME ESSAI ', ...values } })).error, /déjà/);
   await audio('profile', { profile: { name: 'Sirène essai', sound: 'alarm', volume: 40, loop: true, seconds: 1 } });
   const loud = (await audio()).profiles.at(-1);
   await alarm('status', { refreshProfiles: true });
@@ -79,7 +80,7 @@ try {
   const action = async (name, operations) => (await alarm('action', { name, operations })).alarm.actions.at(-1);
   const entryAction = await action('Profil préalarme', [op(entry.id)]);
   const outputOp = { peer: self.id, endpoint: speaker.number, command: 'volume', value: 100 };
-  assert.match((await api('matterbridge-securitysystem-core', 'action', {
+  assert.match((await api('matterbridge-macjl-securitysystem-core', 'action', {
     name: 'Volume invalide', operations: [{ ...outputOp, value: 101 }],
   })).error, /valeurs/);
   const alarmAction = await action('Profil alarme', [outputOp, op(loud.id)]);
@@ -120,7 +121,7 @@ try {
   await test(entryAction);
   assert.equal((await audio()).selectedId, entry.id);
   assert.equal((await audio()).events[0].profile, 'Préalerte renommée');
-  assert.match((await api('matterbridge-securitysystem-audio', 'remove-profile', { id: entry.id })).error, /Arrête/);
+  assert.match((await api('matterbridge-macjl-securitysystem-audio', 'remove-profile', { id: entry.id })).error, /Arrête/);
   await test(stop);
   await audio('remove-profile', { id: entry.id });
   await test(entryAction, true);
@@ -136,21 +137,86 @@ try {
   assert.ok(Buffer.byteLength(JSON.stringify(cataloguePage(generated))) <= 800);
   console.log('Catalogue paginé : tous les profils découverts sans dépasser une réponse Matter courte.');
 
-  await audio('select-profile', { id: loud.id });
-  assert.equal((await audio()).state, 'stopped');
+  const ready = async () => {
+    const core = await alarm();
+    return !core.actionRunning && !core.alarm.pendingActions.length && core;
+  };
+  const scenario = async (name, actionIds) => (await alarm('scenario', { name, actionIds })).alarm.scenarios.at(-1);
+  const cleanup = await scenario('Couper la sirène', [stop.id]);
   const before = await audio();
+  const sensor = await ServerNode.create({
+    id: 'beta-audit-contact', network: { port: 45801 },
+    commissioning: { passcode: 20202021, discriminator: 1701 },
+    basicInformation: { nodeLabel: 'Audit contact', serialNumber: 'AUDIT-CONTACT' },
+  });
+  nodes.push(sensor);
+  const contact = new Endpoint(ContactSensorDevice, { id: 'contact', number: 1, booleanState: { stateValue: true } });
+  await sensor.add(contact);
+  await sensor.start();
+  const pairedContact = await home.peers.forDescriptor({ addresses: [{ type: 'udp', ip, port: 45801 }] });
+  await pairedContact.commission({ pairingCode: sensor.state.commissioning.pairingCodes.manualPairingCode, autoSubscribe: true });
+  await alarm('pair-device', { code: (await pairedContact.openEnhancedCommissioningWindow()).manualPairingCode });
+  const monitored = await until(async () => (await alarm()).peers.find(peer => peer.connected &&
+    peer.endpoints.some(part => part.signals.some(signal => signal.id === 'contact' && signal.value === false))),
+    'Matter contact reading closed');
+  const watch = (await alarm('rule', {
+    name: 'Audit contact', peer: monitored.id, endpoint: 1, signal: 'contact', trigger: 'rising',
+  })).alarm.rules.at(-1);
+  const area = (await alarm('zone', { name: 'Audit zone', ruleIds: [watch.id] })).alarm.zones.at(-1);
+  const persistent = (await audio('profile', {
+    profile: { name: 'Audit siren', sound: 'alarm', loop: true, seconds: 0, volume: 25 },
+  })).profiles.at(-1);
+  await alarm('status', { refreshProfiles: true });
+  const light = await ServerNode.create({
+    id: 'beta-audit-light', network: { port: 45802 },
+    commissioning: { passcode: 20202021, discriminator: 1702 },
+    basicInformation: { nodeLabel: 'Audit lamp' },
+  });
+  nodes.push(light);
+  await light.add(new Endpoint(OnOffLightDevice, { id: 'light', number: 1, onOff: { onOff: false } }));
+  await light.start();
+  const pairedLight = await home.peers.forDescriptor({ addresses: [{ type: 'udp', ip, port: 45802 }] });
+  await pairedLight.commission({ pairingCode: light.state.commissioning.pairingCodes.manualPairingCode, autoSubscribe: true });
+  await alarm('pair-device', { code: (await pairedLight.openEnhancedCommissioningWindow()).manualPairingCode });
+  const lamp = await until(async () => (await alarm()).peers.find(peer => peer.connected && peer.originalLabel === 'Audit lamp'), 'lamp subscribed');
+  const lampAction = await action('Audit lamp', [{ peer: lamp.id, endpoint: 1, command: 'on' }]);
+  const siren = await action('Audit siren', [op(persistent.id)]);
+  const sounding = await scenario('Audit siren', [lampAction.id, siren.id]);
+  const recoveryMode = (await alarm('mode', {
+    name: 'Audit', zones: [area.id], activationSeconds: 0, triggerSeconds: 0, alarmSeconds: 0,
+    scenarios: { triggered: [sounding.id], disarmed: [cleanup.id] },
+  })).alarm.modes.at(-1);
+  assert.equal((await alarm('arm', { arm: true, modeId: recoveryMode.id })).alarm.state.phase, 'armed');
+  await light.close();
+  nodes.splice(nodes.indexOf(light), 1);
+  await until(async () => (await alarm()).peers.some(peer => peer.id === lamp.id && !peer.connected), 'lamp offline', 30000);
+  await contact.set({ booleanState: { stateValue: false } });
+  await until(async () => (await audio()).state === 'playing', 'sirene malgré la lampe indisponible', 5000);
+  const beforeRestart = await until(async () => {
+    const core = await ready();
+    const player = await audio();
+    return core && core.alarm.state.phase === 'triggered' && player.state === 'playing' &&
+      player.selectedId === persistent.id && core;
+  }, 'Matter contact triggered a completed siren action');
+  assert.equal(beforeRestart.alarm.state.deadline, null);
+  console.log('Before reboot: Matter contact triggered the Core and its scenario started the indefinite audio profile.');
   writeFileSync('/test/restart', '');
   await until(() => existsSync('/test/restarted'), 'restart', 30000);
-  await until(async () => (await api('matterbridge-securitysystem-audio').catch(() => ({}))).profiles, 'restart API');
-  const after = await audio();
-  assert.deepEqual(after.profiles, before.profiles);
-  assert.equal(after.selectedId, loud.id);
-  assert.equal(after.state, 'stopped');
-  assert.deepEqual(after.endpoints, before.endpoints);
-  await until(async () => (await alarm('status', { refreshProfiles: true })).peers.find((p) => p.id === self.id && p.connected), 'existing self-pair restored', 30000);
-  await test(alarmAction); await test(stop);
-  console.log('Redémarrage : profils, sélection et numéros conservés, aucune reprise sonore, actions encore fonctionnelles.');
+  await until(async () => (await alarm('status', { refreshProfiles: true })).peers.find(peer => peer.id === self.id && peer.connected),
+    'Core connected to Audio after reboot', 30000);
+  await until(async () => (await alarm()).peers.find(peer => peer.id === monitored.id && peer.connected),
+    'Core connected to Matter sensor after reboot', 30000);
+  const afterRestart = await until(ready, 'Core actions settled after reboot');
+  assert.equal(afterRestart.alarm.state.phase, 'triggered');
+  assert.equal(afterRestart.alarm.state.deadline, null);
+  assert.equal((await audio()).selectedId, persistent.id);
+  await until(async () => (await audio()).state === 'playing', 'sirene reprise');
+  assert.deepEqual((await audio()).endpoints, before.endpoints);
+  console.log('Redémarrage en alarme : sirène et capteur reconnectés, lecture reprise.');
+  assert.equal((await alarm('arm', { arm: false, modeId: recoveryMode.id })).alarm.state.phase, 'disarmed');
+  await until(ready, 'disarm scenario complete');
+  assert.equal((await audio()).state, 'stopped');
 } finally {
-  await api('matterbridge-securitysystem-audio', 'stop').catch(() => {});
+  await api('matterbridge-macjl-securitysystem-audio', 'stop').catch(() => {});
   for (const node of nodes.reverse()) await node.close().catch(() => {});
 }

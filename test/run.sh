@@ -1,12 +1,12 @@
 #!/bin/bash
 set -Eeuo pipefail
 project=$(cd "$(dirname "$0")/.." && pwd)
-image=${AUDIO_TEST_IMAGE:-matterbridge-securitysystem-audio:local}
+image=${AUDIO_TEST_IMAGE:-matterbridge-macjl-securitysystem-audio:local}
 test_dir=$(mktemp -d /tmp/mb-media-playback.XXXXXX)
 test_container=mb-media-playback-test
 mkdir -p "$test_dir/captures" "$test_dir/bin" "$test_dir/data"
-cp "$project/test/ffmpeg" "$project/test/amixer" "$test_dir/bin/"
-chmod +x "$test_dir/bin/ffmpeg" "$test_dir/bin/amixer"
+cp "$project/test/ffmpeg" "$project/test/amixer" "$project/test/aplay" "$test_dir/bin/"
+chmod +x "$test_dir/bin/ffmpeg" "$test_dir/bin/amixer" "$test_dir/bin/aplay"
 cleanup() {
   sudo -n docker logs "$test_container" > "$test_dir/server.log" 2>&1 || true
   sudo -n docker rm -f "$test_container" >/dev/null 2>&1 || true

@@ -83,12 +83,13 @@ export class Player {
     });
   }
 
-  replace(settings, play = true) {
+  replace(settings, play = true, endAt = null) {
     if (!validateSettings(settings)) return Promise.reject(new Error('Réglages audio invalides.'));
     return this.run(async () => {
       if (this.closed) throw new Error('Le lecteur est arrêté.');
       await this.terminate();
       this.settings = { ...settings };
+      this.endAt = endAt;
       this.state = 'stopped';
       this.error = null;
       this.changed();
@@ -110,7 +111,10 @@ export class Player {
     }
     filters.push(`volume=${muted ? 0 : volume / 100}`);
     const args = ['-nostdin', '-hide_banner', '-loglevel', 'error', '-progress', 'pipe:1', '-stats_period', '0.1', '-f', 'lavfi', '-i', source, '-af', filters.join(',')];
-    if (seconds > 0) args.push('-t', String(seconds));
+    const remaining = this.endAt === null || this.endAt === undefined ? Infinity : (this.endAt - Date.now()) / 1000;
+    if (remaining <= 0) return;
+    const durationLimit = Math.min(remaining, seconds || Infinity);
+    if (Number.isFinite(durationLimit)) args.push('-t', String(durationLimit));
     args.push('-f', 'alsa', device);
     this.error = null;
     const child = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'] });

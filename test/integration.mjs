@@ -81,8 +81,8 @@ const size = (path) => statSync(path).size;
 function rms(path, begin = 0, end = Infinity) {
   const data = readFileSync(path);
   let sum = 0, count = 0;
-  for (let i = Math.floor(begin * 48000); i < Math.min(data.length / 2, end * 48000); i++) {
-    sum += data.readInt16LE(i * 2) ** 2; count++;
+  for (let i = Math.floor(begin * 48000); i < Math.min(data.length / 4, end * 48000); i++) {
+    sum += data.readInt16LE(i * 4) ** 2; count++;
   }
   return Math.sqrt(sum / count);
 }
@@ -133,7 +133,7 @@ try {
   assert.deepEqual((await ok('status')).outputMixer, { volume: 25, muted: true });
   await mute.on();
   assert.deepEqual((await ok('status')).outputMixer, { volume: 25, muted: false });
-  assert.equal(latest(), playback, 'mute is handled by ALSA without replacing FFmpeg');
+  assert.equal(latest(), playback, 'mute is handled by ALSA without restarting the PCM stream');
   await media.stop();
   await state(2);
   const ratio = rms(playback) / fullRms;

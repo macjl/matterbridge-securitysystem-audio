@@ -77,6 +77,8 @@ window.PluginMessages = {
     "Entry delay": "Préalarme"
   },
   serverEnglish: {
+    "La sortie ALSA est disponible sous Linux amd64 et arm64.": "ALSA output is available on Linux amd64 and arm64.",
+    "Commande ALSA invalide.": "Invalid ALSA command.",
     "Fenêtre de lecture invalide.": "Invalid playback window.",
     "Arrête la lecture avant de tester ou de modifier la sortie audio.": "Stop playback before testing or changing the audio output.",
     "Accessoire": "Accessory",
@@ -124,8 +126,8 @@ window.PluginMessages = {
     "Choisis un volume de sortie entre 0 et 100 %.": "Select an output volume between 0 and 100%.",
     "Impossible de régler le mixeur Master de la sortie audio.": "Could not set the audio output’s Master mixer.",
     "Bip bref toutes les secondes": "Short beep every second",
-    "FFmpeg est arrêté avant la lecture.": "FFmpeg stopped before playback began.",
-    "FFmpeg : code {0}": "FFmpeg exit code {0}",
+    "La sortie ALSA est arrêtée avant la lecture.": "The ALSA output stopped before playback began.",
+    "Sortie ALSA : code {0}": "ALSA output exit code {0}",
     "La sortie audio ne démarre pas (5 s).": "Audio output did not start within 5 seconds.",
     "Profils audio enregistrés invalides.": "Invalid saved audio profiles.",
     "Vérifie le nom, le son, le volume et la durée du profil ; raccourcis le nom si nécessaire.": "Check the profile name, sound, volume, and duration. Shorten the name if needed.",

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0-beta.2
+
+- Ship ALSA and precompiled modules for Linux amd64 and arm64.
+- Generate profiles in JavaScript and drop the runtime requirements for FFmpeg and ALSA command-line tools.
+
 ## 0.3.0-beta.1
 
 - Publish under the new npm package name `matterbridge-macjl-securitysystem-audio`.

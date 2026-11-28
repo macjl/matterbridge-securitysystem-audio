@@ -4,9 +4,9 @@ project=$(cd "$(dirname "$0")/.." && pwd)
 image=${AUDIO_TEST_IMAGE:-matterbridge-macjl-securitysystem-audio:local}
 test_dir=$(mktemp -d /tmp/mb-media-playback.XXXXXX)
 test_container=mb-media-playback-test
-mkdir -p "$test_dir/captures" "$test_dir/bin" "$test_dir/data"
-cp "$project/test/ffmpeg" "$project/test/amixer" "$project/test/aplay" "$test_dir/bin/"
-chmod +x "$test_dir/bin/ffmpeg" "$test_dir/bin/amixer" "$test_dir/bin/aplay"
+mkdir -p "$test_dir/captures" "$test_dir/data"
+cp "$project/test/alsa.conf" "$project/test/alsa-fixture.mjs" "$project/test/capture.sh" "$test_dir/"
+chmod +x "$test_dir/capture.sh"
 cleanup() {
   sudo -n docker logs "$test_container" > "$test_dir/server.log" 2>&1 || true
   sudo -n docker rm -f "$test_container" >/dev/null 2>&1 || true
@@ -18,7 +18,7 @@ sudo -n docker run --rm -v "$project/test:/usr/local/lib/node_modules/audio-fixt
 sudo -n docker run -d --name "$test_container" --network host \
   -e MATTERBRIDGE_LINK_LOCAL_PLUGINS=false \
   -e POC_HTTP_BIND=127.0.0.1 -e POC_HTTP_PORT=46104 -e POC_MATTER_PORT=46103 \
-  -e PATH=/test/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+  -e ALSA_CONFIG_PATH=/test/alsa.conf -e NODE_OPTIONS=--import=/test/alsa-fixture.mjs \
   -v "$test_dir:/test" -v "$test_dir/data:/data" \
   "$image" >/dev/null
 for attempt in $(seq 1 25); do

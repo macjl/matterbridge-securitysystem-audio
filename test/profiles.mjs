@@ -31,7 +31,7 @@ const files = () => readdirSync('/test/captures').filter((n) => n.endsWith('.pcm
 const latest = () => '/test/captures/' + files().at(-1);
 const rms = (file, begin, end) => {
   const data = readFileSync(file); let count = 0, sum = 0;
-  for (let i = Math.floor(begin * 48000); i < Math.min(data.length / 2, end * 48000); i++) { sum += data.readInt16LE(i * 2) ** 2; count++; }
+  for (let i = Math.floor(begin * 48000); i < Math.min(data.length / 4, end * 48000); i++) { sum += data.readInt16LE(i * 4) ** 2; count++; }
   return Math.sqrt(sum / count);
 };
 const nodes = [];
@@ -105,7 +105,7 @@ try {
   assert.deepEqual(loudState.events.slice(0, 2).map(({ command, origin }) => [command, origin]),
     [['ContentLauncher.PlayProfile', 'matter'], ['Master.Volume', 'matter']]);
   await until(async () => (await audio()).state === 'stopped', 'alarm natural end');
-  const size = statSync(beep).size; await delay(250); assert.equal(statSync(beep).size, size, 'previous profile terminated');
+  await delay(100); const size = statSync(beep).size; await delay(250); assert.equal(statSync(beep).size, size, 'previous profile terminated');
   assert.ok(rms(beep, .01, .09) > 450); assert.equal(rms(beep, .2, .8), 0);
   assert.ok(rms(latest(), .1, .8) > 900);
   console.log('Profils : catalogue Matter silencieux, volumes appliqués, bips/sirène PCM, remplacement et fin naturelle validés.');

@@ -1,6 +1,6 @@
 {
   "name": "matterbridge-macjl-securitysystem-audio",
-  "version": "0.3.0-beta.1",
+  "version": "0.3.0-beta.2",
   "description": "Local audio player controlled through Matter Media Playback",
   "type": "module",
   "main": "index.js",
@@ -28,13 +28,15 @@
   },
   "files": [
     "*.js",
-    "native/evdev.c",
-    "native/evdev.node",
     "apps/frontend/build/",
     "README.md",
     "LICENSE",
     "NOTICE",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "native/alsa.c",
+    "native/linux-arm64",
+    "native/linux-x64",
+    "scripts/build-native.sh"
   ],
   "devDependencies": {
     "jsdom": "27.0.1"

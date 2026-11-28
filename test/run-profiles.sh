@@ -4,9 +4,9 @@ project=$(cd "$(dirname "$0")/.." && pwd)
 image=${AUDIO_TEST_IMAGE:-matterbridge-securitysystem-stack:local}
 task=$(mktemp -d /tmp/mb-profiles-test.XXXXXX)
 container=mb-audio-profiles-test
-mkdir -p "$task/bin" "$task/captures" "$task/data"
-cp "$project/test/ffmpeg" "$project/test/amixer" "$task/bin/"
-chmod +x "$task/bin/ffmpeg" "$task/bin/amixer"
+mkdir -p "$task/captures" "$task/data"
+cp "$project/test/alsa.conf" "$project/test/alsa-fixture.mjs" "$project/test/capture.sh" "$task/"
+chmod +x "$task/capture.sh"
 cleanup() {
   sudo -n docker logs "$container" > "$task/server.log" 2>&1 || true
   sudo -n docker rm -f "$container" >/dev/null 2>&1 || true
@@ -16,7 +16,7 @@ trap cleanup EXIT
 sudo -n docker run -d --name "$container" --network host \
   -e MATTERBRIDGE_LINK_LOCAL_PLUGINS=false \
   -e POC_HTTP_BIND=127.0.0.1 -e POC_HTTP_PORT=45804 -e POC_MATTER_PORT=45803 \
-  -e PATH=/test/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+  -e ALSA_CONFIG_PATH=/test/alsa.conf -e NODE_OPTIONS=--import=/test/alsa-fixture.mjs \
   -v "$task:/test" -v "$task/data:/data" "$image" >/dev/null
 for attempt in $(seq 1 25); do
   sudo -n docker logs "$container" 2>&1 | sed -nE 's/.*[Mm]anual pairing code[[:space:]:]+([0-9]{11}).*/\1/p' | head -1 > "$task/bridge-code"

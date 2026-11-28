@@ -1,3 +1,11 @@
 test
 node_modules
 *.log
+
+!native/
+!native/alsa.c
+!scripts/
+!scripts/build-native.sh
+!pcm.js
+
+native/linux-*/

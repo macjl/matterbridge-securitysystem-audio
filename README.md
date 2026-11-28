@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/macjl/matterbridge-securitysystem-audio/actions/workflows/ci.yml/badge.svg)](https://github.com/macjl/matterbridge-securitysystem-audio/actions/workflows/ci.yml)
 
-**Beta 0.3.0-beta.1 · Apache-2.0 · Matterbridge ≥ 3.11.2 · Node.js 24 recommended**
+**Beta 0.3.0-beta.2 · Apache-2.0 · Matterbridge ≥ 3.11.2 · Node.js 24 recommended**
 
-A local audio player controlled through Matter. Use it with an alarm or another compatible controller. FFmpeg generates and plays the audio on the host.
+A local audio player controlled through Matter. Use it with an alarm or another compatible controller. The plugin generates sound locally and sends PCM audio to ALSA.
 
 ![Audio configuration](docs/images/overview.png)
 
@@ -19,7 +19,7 @@ A local audio player controlled through Matter. Use it with an alarm or another 
 
 Create profiles in **Sound profiles** and select the ALSA output in **Audio output**. The **Playback** tab has playback controls, and **Log** shows recent commands.
 
-In **Audio output**, choose an ALSA playback output visible inside the container, use the system default, or enter an ALSA identifier manually. **Refresh audio outputs** updates the hardware list. **Test output** plays a short beep on the candidate device. Audio verifies that FFmpeg can open the new device before saving it. Stop playback before testing or switching outputs. The **Master** mixer can be read and changed when available. A positive value unmutes the output. Each profile adjusts the signal that FFmpeg sends to the mixer.
+In **Audio output**, choose an ALSA playback output visible inside the container, use the system default, or enter an ALSA identifier manually. **Refresh audio outputs** updates the hardware list. **Test output** plays a short beep on the candidate device. Audio verifies that it can open the new ALSA device before saving it. Stop playback before testing or switching outputs. The **Master** mixer can be read and changed when available. A positive value unmutes the output. Each profile adjusts the PCM signal sent to the mixer.
 
 Pair the player with the [Alarm controller](https://github.com/macjl/matterbridge-securitysystem-core). To set the output level before playing, send **Volume (%)** to the **Speaker**, then **Play a profile** to the **Audio player**. Use **Stop playback** when disarming or rearming.
 
@@ -45,7 +45,9 @@ matterbridge --add "$PWD"
 
 Sign in to Matterbridge and open `/plugins/matterbridge-macjl-securitysystem-audio/`. The web interface follows the browser’s preferred supported language, with English as the fallback. Matterbridge 3.11.2 or later provides authentication for the plugin API.
 
-FFmpeg and an ALSA output are required on Linux. The optional Master control uses `amixer` from `alsa-utils`. The Docker image includes both tools. Pass `/dev/snd` into the container.
+The npm package includes a precompiled Node-API module, `libasound` and the ALSA configuration for Linux amd64 and arm64. Install the plugin directly in the standard Matterbridge container and pass `/dev/snd` into it. No system packages or compiler are required in the container. Master control is available on outputs that expose an ALSA Master mixer.
+
+Each architecture directory includes the Debian library copyright, license and exact corresponding source package. A compatible replacement for the shared library can be supplied through Linux's standard `LD_LIBRARY_PATH`.
 
 
 ## Docker

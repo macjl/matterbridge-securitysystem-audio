@@ -1,4 +1,7 @@
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const pcm = fileURLToPath(new URL('./pcm.js', import.meta.url));
 
 export const sounds = [
   { id: 'beep', name: 'Bip bref toutes les secondes' },
@@ -98,26 +101,10 @@ export class Player {
   }
 
   async launch() {
-    const { sound, loop, seconds, device, volume, muted } = this.settings;
-    const beep = sound === 'beep';
-    const duration = loop ? '' : ':duration=1';
-    const source = beep ? 'sine=frequency=660:sample_rate=48000:duration=0.1'
-      : sound === 'tone' ? `sine=frequency=440:sample_rate=48000${duration}`
-        : `sine=frequency=880:beep_factor=1.5:sample_rate=48000${duration}`;
-    const filters = [];
-    if (beep) {
-      filters.push('afade=t=in:st=0:d=0.005', 'afade=t=out:st=0.095:d=0.005');
-      if (loop) filters.push('apad=whole_dur=1', 'aloop=loop=-1:size=48000');
-    }
-    filters.push(`volume=${muted ? 0 : volume / 100}`);
-    const args = ['-nostdin', '-hide_banner', '-loglevel', 'error', '-progress', 'pipe:1', '-stats_period', '0.1', '-f', 'lavfi', '-i', source, '-af', filters.join(',')];
-    const remaining = this.endAt === null || this.endAt === undefined ? Infinity : (this.endAt - Date.now()) / 1000;
-    if (remaining <= 0) return;
-    const durationLimit = Math.min(remaining, seconds || Infinity);
-    if (Number.isFinite(durationLimit)) args.push('-t', String(durationLimit));
-    args.push('-f', 'alsa', device);
+    if (this.endAt != null && this.endAt <= Date.now()) return;
     this.error = null;
-    const child = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [pcm, 'play', JSON.stringify({ ...this.settings, endAt: this.endAt })],
+      { stdio: ['ignore', 'pipe', 'pipe'] });
     const revision = ++this.revision;
     this.child = child;
     let stderr = '';
@@ -129,7 +116,7 @@ export class Player {
     let progress = '';
     child.stdout.on('data', (chunk) => {
       progress = (progress + chunk).slice(-2000);
-      if (!started && /out_time_us=[1-9][0-9]*/.test(progress)) {
+      if (!started && progress.includes('ready\n')) {
         started = true;
         confirm();
       }
@@ -138,18 +125,18 @@ export class Player {
     const closed = new Promise((resolve) => {
       child.once('error', (error) => { failure = error.message; reject(error); });
       child.once('close', (code, signal) => {
-        if (!started) reject(new Error(failure || stderr.trim() || 'FFmpeg est arrêté avant la lecture.'));
+        if (!started) reject(new Error(failure || stderr.trim() || 'La sortie ALSA est arrêtée avant la lecture.'));
         if (this.child === child && this.revision === revision) {
           this.child = undefined;
           this.state = 'stopped';
-          if (failure || (code !== 0 && !signal)) this.error = failure || stderr.trim() || `FFmpeg : code ${code}`;
+          if (failure || (code !== 0 && !signal)) this.error = failure || stderr.trim() || `Sortie ALSA : code ${code}`;
           this.changed();
         }
         resolve();
       });
     });
     child.closed = closed;
-    // Acknowledge Play only after FFmpeg has actually written audio to its output.
+    // Acknowledge Play only after the PCM stream has accepted audio.
     const timeout = setTimeout(() => reject(new Error('La sortie audio ne démarre pas (5 s).')), 5000);
     try { await ready; }
     catch (error) {

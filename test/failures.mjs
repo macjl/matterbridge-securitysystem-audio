@@ -8,10 +8,12 @@ assert.ok(unavailable.error);
 assert.equal(unavailable.child, undefined);
 await unavailable.close();
 
-const missing = new Player({ ...defaults });
+const native = new Player({ ...defaults, device: 'null', sound: 'beep', loop: false });
 process.env.PATH = '/no-binary-here';
-await assert.rejects(missing.play(), /ENOENT/);
-assert.equal(missing.state, 'stopped');
-assert.equal(missing.child, undefined);
-await missing.close();
-console.log('Erreurs ALSA et FFmpeg absent : Play échoue, aucun faux état de lecture ni processus restant.');
+await native.play();
+assert.equal(native.state, 'playing');
+await native.child.closed;
+assert.equal(native.state, 'stopped');
+assert.equal(native.error, null);
+await native.close();
+console.log('Bundled ALSA rejects an invalid device and plays through its null sink with an empty PATH.');

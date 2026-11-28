@@ -39,7 +39,7 @@
     "scripts/build-native.sh"
   ],
   "devDependencies": {
-    "jsdom": "27.0.1"
+    "jsdom": "31.0.1"
   },
   "publishConfig": {
     "access": "public"
